@@ -42,6 +42,77 @@ async function pull(env, since) {
   return { logs: results, active: active ? { value: active.v ? JSON.parse(active.v) : null, updated_at: active.updated_at } : null, now: Date.now() };
 }
 
+
+// ---------- Automile ----------
+// Hämtar företagsbilens resor från Automile och lägger dem som loggar (source = 'automile').
+// Hemligheter: AUTOMILE_CLIENT_ID, AUTOMILE_CLIENT_SECRET, AUTOMILE_USERNAME, AUTOMILE_PASSWORD.
+const AM = 'https://api.automile.com';
+async function kvGet(env, k) { const r = await env.DB.prepare('SELECT v FROM kv WHERE k = ?').bind(k).first(); return r && r.v ? JSON.parse(r.v) : null; }
+async function kvSet(env, k, v) { await env.DB.prepare('INSERT INTO kv (k, v, updated_at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at').bind(k, JSON.stringify(v), Date.now()).run(); }
+async function amToken(env) {
+  const saved = await kvGet(env, 'automile_token');
+  if (saved && saved.access_token && saved.expires_at > Date.now() + 60000) return saved.access_token;
+  const tryGrant = async fields => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ client_id: env.AUTOMILE_CLIENT_ID, client_secret: env.AUTOMILE_CLIENT_SECRET, ...fields })) f.append(k, v);
+    const r = await fetch(AM + '/OAuth2/Token', { method: 'POST', body: f });
+    const t = await r.text(); let j = null; try { j = JSON.parse(t) } catch (e) {}
+    if (!r.ok || !j || !j.access_token) throw new Error('Automile-inloggning misslyckades (' + r.status + '): ' + (j && (j.error_description || j.error) || t.slice(0, 150)));
+    return j;
+  };
+  let j = null;
+  if (saved && saved.refresh_token) { try { j = await tryGrant({ grant_type: 'refresh_token', refresh_token: saved.refresh_token }) } catch (e) { j = null } }
+  if (!j) j = await tryGrant({ grant_type: 'password', username: env.AUTOMILE_USERNAME, password: env.AUTOMILE_PASSWORD, scope: 'read' });
+  await kvSet(env, 'automile_token', { access_token: j.access_token, refresh_token: j.refresh_token || (saved && saved.refresh_token) || null, expires_at: Date.now() + (Number(j.expires_in) || 3600) * 1000 });
+  return j.access_token;
+}
+async function amGet(env, token, path) {
+  const r = await fetch(AM + path, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' } });
+  if (!r.ok) throw new Error('Automile ' + path.split('?')[0] + ' svarade ' + r.status);
+  return r.json();
+}
+async function automileSync(env, force) {
+  if (!env.AUTOMILE_CLIENT_ID || !env.AUTOMILE_CLIENT_SECRET || !env.AUTOMILE_USERNAME || !env.AUTOMILE_PASSWORD) {
+    await kvSet(env, 'automile_status', { ok: false, at: Date.now(), msg: 'Inloggningsuppgifterna för Automile saknas på servern.' }); return;
+  }
+  const st = (await kvGet(env, 'automile_status')) || {};
+  const req = await kvGet(env, 'automile_req');
+  const due = force || !st.at || Date.now() - st.at > 15 * 60000 || (req && req.at > (st.at || 0));
+  if (!due) return;
+  try {
+    const token = await amToken(env);
+    const from = st.last_trip_end ? new Date(st.last_trip_end - 2 * 86400000) : null;
+    const q = from ? `fromUtc=${encodeURIComponent(from.toISOString())}&toUtc=${encodeURIComponent(new Date(Date.now() + 86400000).toISOString())}` : 'lastNumberOfDays=60';
+    const trips = await amGet(env, token, '/v1/resourceowner/trips?' + q);
+    let added = 0, lastEnd = st.last_trip_end || 0;
+    for (const t of (Array.isArray(trips) ? trips : [])) {
+      if (!t.TripId || !t.TripStartDateTime) continue;
+      const id = 'am-' + t.TripId;
+      const end = t.TripEndDateTime || t.TripStartDateTime;
+      const endMs = Date.parse(end.endsWith('Z') ? end : end + 'Z') || 0; if (endMs > lastEnd) lastEnd = endMs;
+      const exists = await env.DB.prepare('SELECT 1 FROM logs WHERE id = ?').bind(id).first();
+      if (exists) continue;
+      let g = null; try { g = await amGet(env, token, `/v1/resourceowner/trips/${t.TripId}/geostartend`) } catch (e) {}
+      const iso = s => s ? new Date(s.endsWith('Z') || /[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z').toISOString() : null;
+      const sTs = iso(t.TripStartDateTime), eTs = iso(end);
+      const row = {
+        id, type: 'resa', start_ts: sTs, end_ts: eTs,
+        start_lat: g && g.StartLatitude || null, start_lng: g && g.StartLongitude || null, end_lat: g && g.EndLatitude || null, end_lng: g && g.EndLongitude || null,
+        start_addr: t.TripStartCustomAddress || t.TripStartFormattedAddress || null, end_addr: t.TripEndCustomAddress || t.TripEndFormattedAddress || null,
+        route_km: t.DistanceKilometers != null ? Math.round(t.DistanceKilometers * 10) / 10 : null,
+        route_min: sTs && eTs ? Math.round((Date.parse(eTs) - Date.parse(sTs)) / 60000) : null,
+        route: null, note: t.CustomCategory ? 'Automile: ' + t.CustomCategory : 'Automile', order_id: null, order_no: null, row_ref: null,
+        source: 'automile', deleted: 0, updated_at: Date.now()
+      };
+      await env.DB.prepare(UPSERT).bind(...COLS.map(c => row[c])).run();
+      added++;
+    }
+    await kvSet(env, 'automile_status', { ok: true, at: Date.now(), msg: `Hämtade ${Array.isArray(trips) ? trips.length : 0} resor, ${added} nya.`, last_trip_end: lastEnd });
+  } catch (e) {
+    await kvSet(env, 'automile_status', { ok: false, at: Date.now(), msg: String(e && e.message || e).slice(0, 300), last_trip_end: st.last_trip_end || 0 });
+  }
+}
+
 // Appens filer: från [assets] om de är uppladdade med wrangler, annars direkt från GitHub-repot.
 const REPO = 'https://raw.githubusercontent.com/Kensj0/timer/main/public';
 const TYPES = { html: 'text/html; charset=utf-8', js: 'application/javascript; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml', json: 'application/json' };
@@ -63,6 +134,7 @@ async function staticFile(req, env, ctx) {
 }
 
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(automileSync(env, false)); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return staticFile(req, env, ctx);
@@ -71,6 +143,10 @@ export default {
     try {
       if (url.pathname === '/api/config' && req.method === 'GET') {
         return json({ mapboxToken: env.MAPBOX_TOKEN || '' });
+      }
+      if (url.pathname === '/api/automile' && req.method === 'POST') {
+        await automileSync(env, true);
+        return json({ status: await kvGet(env, 'automile_status') });
       }
       if (url.pathname === '/api/sync') {
         const since = Number(url.searchParams.get('since')) || 0;

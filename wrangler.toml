@@ -20,6 +20,11 @@ routes = [
   { pattern = "timer.dalvolt.se", custom_domain = true }
 ]
 
+# Hämta Automile-resor var 5:e minut (körs bara om det gått 15 min eller någon bett om det).
+[triggers]
+crons = ["*/5 * * * *"]
+
 # Hemligheter (läggs in med "npx wrangler secret put ..."):
 #   APP_KEY       – nyckeln appen loggar in med
 #   MAPBOX_TOKEN  – publik Mapbox-nyckel (pk....)
+#   AUTOMILE_CLIENT_ID, AUTOMILE_CLIENT_SECRET, AUTOMILE_USERNAME, AUTOMILE_PASSWORD
