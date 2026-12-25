@@ -96,7 +96,7 @@ const store = {
 let logs = store.get('logs', {});          // id -> logg (samma fältnamn som i databasen)
 let active = store.get('active', null);    // {value:{type,start_ts,...}|null, updated_at}
 let cfg = store.get('cfg', {key:'', mapbox:''});
-let since = store.get('since', 0);
+let since = store.get('v2', 0) ? store.get('since', 0) : 0; store.set('v2', 1);
 const saveAll = () => { store.set('logs', logs); store.set('active', active); store.set('since', since) };
 
 function touch(l){ l.updated_at = Date.now(); l.dirty = 1; l.source = 'app'; logs[l.id] = l; saveAll(); render(); queueSync() }
@@ -163,7 +163,7 @@ async function sync(){
       logs[row.id] = {...row};
     }
     if (d.active && (!active || (!active.dirty && d.active.updated_at > (active.updated_at || 0)))) active = {value: d.active.value, updated_at: d.active.updated_at};
-    since = Math.max(since, ...d.logs.map(x => x.updated_at), 0);
+    since = Math.max(since, ...d.logs.map(x => x.synced_at || 0), 0);
     saveAll(); render(); setSync('ok', 'Synkad ' + hm(new Date())); lastErr = '';
   } catch(e){ lastErr = e.message; setSync('bad', 'Synk misslyckades') }
   syncing = false;

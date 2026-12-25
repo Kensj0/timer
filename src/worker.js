@@ -5,8 +5,10 @@ const COLS = ['id','type','start_ts','end_ts','start_lat','start_lng','end_lat',
   'start_addr','end_addr','route_km','route_min','route','note','order_id','order_no',
   'row_ref','source','deleted','updated_at'];
 
-const UPSERT = `INSERT INTO logs (${COLS.join(',')}) VALUES (${COLS.map(() => '?').join(',')})
-  ON CONFLICT(id) DO UPDATE SET ${COLS.filter(c => c !== 'id').map(c => `${c}=excluded.${c}`).join(',')}
+// synced_at sätts av databasen vid varje skrivning, så att synken hittar även gamla rader som kommer in sent.
+const NOW = "CAST(unixepoch('subsec')*1000 AS INTEGER)";
+const UPSERT = `INSERT INTO logs (${COLS.join(',')},synced_at) VALUES (${COLS.map(() => '?').join(',')},${NOW})
+  ON CONFLICT(id) DO UPDATE SET ${COLS.filter(c => c !== 'id').map(c => `${c}=excluded.${c}`).join(',')},synced_at=excluded.synced_at
   WHERE excluded.updated_at > logs.updated_at`;
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -34,7 +36,7 @@ function clean(row) {
 }
 
 async function pull(env, since) {
-  const { results } = await env.DB.prepare('SELECT * FROM logs WHERE updated_at > ? ORDER BY updated_at LIMIT 2000')
+  const { results } = await env.DB.prepare('SELECT * FROM logs WHERE synced_at > ? ORDER BY synced_at LIMIT 2000')
     .bind(since).all();
   const active = await env.DB.prepare("SELECT v, updated_at FROM kv WHERE k = 'active'").first();
   return { logs: results, active: active ? { value: active.v ? JSON.parse(active.v) : null, updated_at: active.updated_at } : null, now: Date.now() };
