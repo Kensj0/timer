@@ -8,44 +8,34 @@ En stoppur-app för mobil och dator med GPS. Den synkar åt båda hållen med Ti
 
 Om samma logg ändras på två ställen gäller den senaste ändringen.
 
-## Första gången
+## Så är det uppsatt
 
-Du behöver Node.js och ett Cloudflare-konto där dalvolt.se ligger.
+- Adress: **https://timer.dalvolt.se**. Worker `dalvolt-timer` på Cloudflare-kontot där dalvolt.se ligger.
+- Databas: D1 `dalvolt-timer`. Tabellerna `logs` och `kv` är skapade.
+- Hemligheter på workern: `APP_KEY` (nyckeln appen loggar in med) och `MAPBOX_TOKEN`.
+- Appens filer (`public/`) hämtas direkt från det här repot på GitHub. **En `git push` till `main` med ändringar i `public/` blir live inom 5 minuter**, utan deploy.
+
+## Uppdatera servern
+
+Bara om `src/worker.js` eller databasen ändras:
 
 ```
-cd dalvolt-timer
+cd timer
+git pull
 npm install
 npx wrangler login
-npx wrangler d1 create dalvolt-timer
-```
-
-Kopiera `database_id` från svaret och klistra in det i `wrangler.toml`, där det står `FYLL_I_DATABASE_ID`. Fortsätt sedan:
-
-```
-npx wrangler d1 migrations apply dalvolt-timer --remote
-npx wrangler secret put APP_KEY
-npx wrangler secret put MAPBOX_TOKEN
 npx wrangler deploy
 ```
 
-- **APP_KEY:** hitta på en lång, slumpad nyckel och spara den i din lösenordshanterare. Du skriver in den i appen en gång per enhet.
-- **MAPBOX_TOKEN:** din publika Mapbox-nyckel (börjar med `pk.`). Gör helst en egen nyckel som är begränsad till `https://timer.dalvolt.se` på account.mapbox.com.
-
-Om dalvolt.se inte ligger på Cloudflare: ta bort raderna med `routes` i `wrangler.toml`. Appen hamnar då på en `workers.dev`-adress som `deploy` skriver ut.
-
-## Uppdatera
-
-```
-cd dalvolt-timer
-git pull
-npx wrangler deploy
-```
+Obs: `wrangler deploy` laddar också upp `public/` som filer på Cloudflare. Då serveras appen därifrån, och en `git push` räcker inte längre för att uppdatera appen. Vill du ha kvar "push = live" tar du bort `[assets]`-blocket i `wrangler.toml` innan du deployar.
 
 Har det kommit en ny fil i `migrations/` kör du också:
 
 ```
 npx wrangler d1 migrations apply dalvolt-timer --remote
 ```
+
+Byta nyckel: `npx wrangler secret put APP_KEY`, och skriv sedan in den nya nyckeln i appen.
 
 ## Testa lokalt
 
