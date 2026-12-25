@@ -78,7 +78,12 @@ async function automileSync(env, force) {
   const st = (await kvGet(env, 'automile_status')) || {};
   const req = await kvGet(env, 'automile_req');
   const due = force || !st.at || Date.now() - st.at > 15 * 60000 || (req && req.at > (st.at || 0));
-  if (!due) return;
+  if (!due) {
+    // Mellan hämtningarna: fyll på vägar (GPS-punkter) för resor som saknar dem.
+    const pending = await env.DB.prepare("SELECT count(*) n FROM logs WHERE source='automile' AND route IS NULL AND deleted=0").first();
+    if (pending && pending.n) { try { const token = await amToken(env); const g = await automileGeo(env, token, 40); await kvSet(env, 'automile_status', { ...st, msg: (st.msg || '').replace(/ Hämtar vägar: \d+ kvar\./, '') + (g.left ? ` Hämtar vägar: ${g.left} kvar.` : '') }); } catch (e) {} }
+    return;
+  }
   try {
     const token = await amToken(env);
     const from = st.last_trip_end ? new Date(st.last_trip_end - 2 * 86400000) : null;
@@ -92,12 +97,11 @@ async function automileSync(env, force) {
       const endMs = Date.parse(end.endsWith('Z') ? end : end + 'Z') || 0; if (endMs > lastEnd) lastEnd = endMs;
       const exists = await env.DB.prepare('SELECT 1 FROM logs WHERE id = ?').bind(id).first();
       if (exists) continue;
-      let g = null; try { g = await amGet(env, token, `/v1/resourceowner/trips/${t.TripId}/geostartend`) } catch (e) {}
       const iso = s => s ? new Date(s.endsWith('Z') || /[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z').toISOString() : null;
       const sTs = iso(t.TripStartDateTime), eTs = iso(end);
       const row = {
         id, type: 'resa', start_ts: sTs, end_ts: eTs,
-        start_lat: g && g.StartLatitude || null, start_lng: g && g.StartLongitude || null, end_lat: g && g.EndLatitude || null, end_lng: g && g.EndLongitude || null,
+        start_lat: null, start_lng: null, end_lat: null, end_lng: null,
         start_addr: t.TripStartCustomAddress || t.TripStartFormattedAddress || null, end_addr: t.TripEndCustomAddress || t.TripEndFormattedAddress || null,
         route_km: t.DistanceKilometers != null ? Math.round(t.DistanceKilometers * 10) / 10 : null,
         route_min: sTs && eTs ? Math.round((Date.parse(eTs) - Date.parse(sTs)) / 60000) : null,
@@ -107,10 +111,29 @@ async function automileSync(env, force) {
       await env.DB.prepare(UPSERT).bind(...COLS.map(c => row[c])).run();
       added++;
     }
-    await kvSet(env, 'automile_status', { ok: true, at: Date.now(), msg: `Hämtade ${Array.isArray(trips) ? trips.length : 0} resor, ${added} nya.`, last_trip_end: lastEnd });
+    const geo = await automileGeo(env, token, 35);
+    await kvSet(env, 'automile_status', { ok: true, at: Date.now(), msg: `Hämtade ${Array.isArray(trips) ? trips.length : 0} resor, ${added} nya.${geo.left ? ` Hämtar vägar: ${geo.left} kvar.` : ''}`, last_trip_end: lastEnd });
   } catch (e) {
     await kvSet(env, 'automile_status', { ok: false, at: Date.now(), msg: String(e && e.message || e).slice(0, 300), last_trip_end: st.last_trip_end || 0 });
   }
+}
+
+
+// Hämtar GPS-punkterna för upp till `max` Automile-resor som saknar väg (Cloudflare tillåter 50 anrop per körning).
+async function automileGeo(env, token, max) {
+  const { results } = await env.DB.prepare("SELECT id FROM logs WHERE source='automile' AND route IS NULL AND deleted=0 ORDER BY start_ts DESC LIMIT ?").bind(max).all();
+  for (const r of results) {
+    const tripId = r.id.replace(/^am-/, '');
+    let pts = [];
+    try { const g = await amGet(env, token, `/v1/resourceowner/trips/${tripId}/geo?everyNthRecord=1&snapToRoad=true`); pts = (Array.isArray(g) ? g : []).filter(p => p.Latitude && p.Longitude).map(p => [+(+p.Latitude).toFixed(5), +(+p.Longitude).toFixed(5)]); } catch (e) { if (/ 429$/.test(e.message)) break; }
+    const step = Math.max(1, Math.ceil(pts.length / 150)), simp = pts.filter((p, i) => i % step === 0 || i === pts.length - 1);
+    const a = simp[0], b = simp[simp.length - 1];
+    await env.DB.prepare(`UPDATE logs SET route = ?, start_lat = COALESCE(start_lat, ?), start_lng = COALESCE(start_lng, ?), end_lat = COALESCE(end_lat, ?), end_lng = COALESCE(end_lng, ?),
+      updated_at = MAX(updated_at, ?), synced_at = ${NOW} WHERE id = ?`)
+      .bind(JSON.stringify(simp), a ? a[0] : null, a ? a[1] : null, b ? b[0] : null, b ? b[1] : null, Date.now(), r.id).run();
+  }
+  const left = await env.DB.prepare("SELECT count(*) n FROM logs WHERE source='automile' AND route IS NULL AND deleted=0").first();
+  return { done: results.length, left: left ? left.n : 0 };
 }
 
 // Appens filer: från [assets] om de är uppladdade med wrangler, annars direkt från GitHub-repot.
