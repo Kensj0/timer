@@ -1,0 +1,25 @@
+name = "dalvolt-timer"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+# Webbappen (public/) serveras som statiska filer. /api/* går till workern.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Databasen. Fyll i database_id efter "npx wrangler d1 create dalvolt-timer".
+[[d1_databases]]
+binding = "DB"
+database_name = "dalvolt-timer"
+database_id = "FYLL_I_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Egen adress. Kräver att dalvolt.se ligger på ditt Cloudflare-konto.
+routes = [
+  { pattern = "timer.dalvolt.se", custom_domain = true }
+]
+
+# Hemligheter (läggs in med "npx wrangler secret put ..."):
+#   APP_KEY       – nyckeln appen loggar in med
+#   MAPBOX_TOKEN  – publik Mapbox-nyckel (pk....)

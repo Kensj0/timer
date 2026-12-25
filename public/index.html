@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dalvolt Timer</title>
+<meta name="theme-color" content="#171717">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Hedvig+Letters+Serif&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f5f2,#121212);--card:light-dark(#fff,#1c1c1c);--ink:light-dark(#171717,#f2f0ec);--mut:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#e6e2dc,#2c2c2c);--soft:light-dark(#efece7,#242424);--ok:#4c7f6c;--bad:#a65a4e;--resa:#2f7f7f;--arbete:#3f6fb0;--annat:#9a7b3c;--r:10px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;max-width:760px;margin:0 auto}
+header h1{font:400 24px 'Hedvig Letters Serif',Georgia,serif;margin:0;flex:1}
+.sync{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut)}.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.busy{background:#c6912d}
+.ibtn{border:1px solid var(--line);background:var(--card);border-radius:var(--r);width:44px;height:44px;display:grid;place-items:center}
+main{max-width:760px;margin:0 auto;padding:0 16px 40px}
+.hero{display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 0 26px}
+.big{width:200px;height:200px;border-radius:50%;border:0;background:var(--ok);color:#fff;font:600 34px Geist,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.15);transition:transform .1s}
+.big:active{transform:scale(.97)}.big.stop{background:var(--bad)}
+.clock{font:600 40px Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.info{text-align:center;color:var(--mut);min-height:48px}
+.info b{color:var(--ink)}
+h2{font:400 20px 'Hedvig Letters Serif',Georgia,serif;margin:8px 0 10px}
+.logs{display:grid;gap:10px}
+.log{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;text-align:left;width:100%;display:grid;gap:4px}
+.log .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tag{font-size:12px;color:#fff;border-radius:99px;padding:1px 9px}.t-resa{background:var(--resa)}.t-arbete{background:var(--arbete)}.t-annat{background:var(--annat)}
+.mut{color:var(--mut)}.small{font-size:13px}
+.addr{font-size:14px;overflow-wrap:anywhere}
+.empty{color:var(--mut);text-align:center;padding:30px 0}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.sheet>div{background:var(--bg);width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.sheet{align-items:center}.sheet>div{border-radius:16px}}
+.sheet header{padding:0 0 10px}
+.choice{display:grid;gap:10px}
+.choice button{display:flex;align-items:center;gap:12px;border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:16px;font-size:18px;text-align:left}
+.choice .sw{width:14px;height:14px;border-radius:50%}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:var(--r);min-height:44px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:var(--ink)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.danger{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+label.f{display:grid;gap:4px;margin:10px 0}
+label.f span{font-size:13px;color:var(--mut)}
+input.i{border:1px solid var(--line);background:var(--card);border-radius:var(--r);min-height:44px;padding:0 12px;font-size:16px;width:100%}
+.sug{display:grid;gap:6px;margin-top:6px}
+.sug button{border:1px solid var(--line);background:var(--card);border-radius:var(--r);padding:8px 10px;text-align:left;font-size:14px}
+.map{width:100%;border-radius:var(--r);display:block;background:var(--soft);aspect-ratio:5/3;object-fit:cover}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0}.kv span:nth-child(odd){color:var(--mut)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r);font-size:14px;z-index:20;max-width:90vw}
+</style>
+</head>
+<body>
+<header>
+  <h1>Dalvolt Timer</h1>
+  <span class="sync" id="sync"><span class="dot" id="dot"></span><span id="synctxt">Ej synkad</span></span>
+  <button class="ibtn" id="setbtn" aria-label="Inställningar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+<main>
+  <section class="hero">
+    <button class="big" id="big">Start</button>
+    <div class="info" id="info">Tryck Start och välj Resa, Arbete eller Annat.</div>
+  </section>
+  <h2>Logg</h2>
+  <div class="logs" id="logs"></div>
+</main>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TT = {resa:'Resa', arbete:'Arbete', annat:'Annat'};
+const pad = n => String(n).padStart(2,'0');
+const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+function dur(ms){const m=Math.max(0,Math.round(ms/60000));if(m<60)return m+' min';const h=Math.floor(m/60),r=m%60;if(h<24)return h+' tim'+(r?' '+r+' min':'');return Math.floor(h/24)+' d '+(h%24)+' tim'}
+function clock(ms){const s=Math.max(0,Math.floor(ms/1000));return pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60)}
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),3200)}
+
+/* ---------- lokal lagring ---------- */
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('dt.' + k); return v ? JSON.parse(v) : d } catch(e){ return d } },
+  set(k, v){ try { localStorage.setItem('dt.' + k, JSON.stringify(v)) } catch(e){} }
+};
+let logs = store.get('logs', {});          // id -> logg (samma fältnamn som i databasen)
+let active = store.get('active', null);    // {value:{type,start_ts,...}|null, updated_at}
+let cfg = store.get('cfg', {key:'', mapbox:''});
+let since = store.get('since', 0);
+const saveAll = () => { store.set('logs', logs); store.set('active', active); store.set('since', since) };
+
+function touch(l){ l.updated_at = Date.now(); l.dirty = 1; l.source = 'app'; logs[l.id] = l; saveAll(); render(); queueSync() }
+
+/* ---------- GPS och Mapbox ---------- */
+function gps(){ return new Promise(res => {
+  if (!navigator.geolocation) return res({err:'Mobilen har ingen GPS-funktion här.'});
+  navigator.geolocation.getCurrentPosition(
+    p => res({lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy)}),
+    e => res({err: e.code === 1 ? 'Du har nekat platsen. Tillåt plats för appen i telefonens inställningar.' : 'Kunde inte hämta platsen.'}),
+    {enableHighAccuracy:true, timeout:20000, maximumAge:0});
+}) }
+const MB = 'https://api.mapbox.com';
+async function mbGet(path, params){
+  if (!cfg.mapbox) throw new Error('Ingen Mapbox-nyckel');
+  const u = new URL(MB + path); Object.entries({...params, access_token: cfg.mapbox}).forEach(([k,v]) => u.searchParams.set(k, v));
+  const r = await fetch(u); if (!r.ok) throw new Error('Mapbox ' + r.status); return r.json();
+}
+async function reverse(lat, lng){ try { const d = await mbGet('/search/geocode/v6/reverse', {longitude:lng, latitude:lat, language:'sv', limit:1, types:'address,street,place'}); return d.features?.[0]?.properties?.full_address || '' } catch(e){ return '' } }
+async function forward(q, near){ const p = {q, language:'sv', country:'se', autocomplete:'true', limit:5}; if (near) p.proximity = near.lng + ',' + near.lat;
+  const d = await mbGet('/search/geocode/v6/forward', p); return (d.features || []).map(f => ({addr: f.properties.full_address || f.properties.name, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0]})) }
+async function route(l){
+  if (l.start_lat == null || l.end_lat == null) return;
+  try {
+    const d = await mbGet(`/directions/v5/mapbox/driving/${l.start_lng},${l.start_lat};${l.end_lng},${l.end_lat}`, {geometries:'geojson', overview:'simplified'});
+    const r = d.routes?.[0]; if (!r) return;
+    l.route_km = Math.round(r.distance / 100) / 10; l.route_min = Math.round(r.duration / 60);
+    const pts = r.geometry.coordinates, step = Math.max(1, Math.ceil(pts.length / 120));
+    l.route = pts.filter((p,i) => i % step === 0 || i === pts.length - 1).map(([lng,lat]) => [+lat.toFixed(5), +lng.toFixed(5)]);
+    touch(l);
+  } catch(e){ toast('Kunde inte räkna rutten.') }
+}
+function enc(pts){let o='',pl=0,pn=0;const e=v=>{v=v<0?~(v<<1):(v<<1);let s='';while(v>=0x20){s+=String.fromCharCode((0x20|(v&0x1f))+63);v>>=5}return s+String.fromCharCode(v+63)};for(const[la,ln]of pts){const a=Math.round(la*1e5),b=Math.round(ln*1e5);o+=e(a-pl)+e(b-pn);pl=a;pn=b}return o}
+function mapUrl(l){
+  if (!cfg.mapbox || l.start_lat == null || l.end_lat == null) return '';
+  const pts = typeof l.route === 'string' ? JSON.parse(l.route || '[]') : (l.route || []);
+  const path = pts.length > 1 ? `path-5+2f7f7f-0.9(${encodeURIComponent(enc(pts))}),` : '';
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark-v11' : 'streets-v12';
+  return `${MB}/styles/v1/mapbox/${dark}/static/${path}pin-s-a+2f7f7f(${l.start_lng},${l.start_lat}),pin-s-b+171717(${l.end_lng},${l.end_lat})/auto/600x360@2x?padding=40&access_token=${cfg.mapbox}`;
+}
+const gmaps = l => { const o = l.start_addr || (l.start_lat != null ? l.start_lat + ',' + l.start_lng : ''), d = l.end_addr || (l.end_lat != null ? l.end_lat + ',' + l.end_lng : ''); return o && d ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(o)}&destination=${encodeURIComponent(d)}&travelmode=driving` : '' };
+
+/* ---------- synk ---------- */
+let syncing = false, syncT = null, lastErr = '';
+function setSync(state, text){ $('#dot').className = 'dot ' + state; $('#synctxt').textContent = text }
+function queueSync(){ clearTimeout(syncT); syncT = setTimeout(sync, 800) }
+async function sync(){
+  if (syncing) return; if (!cfg.key){ setSync('', 'Ej inloggad'); return }
+  if (!navigator.onLine){ setSync('bad', 'Offline'); return }
+  syncing = true; setSync('busy', 'Synkar …');
+  try {
+    const dirty = Object.values(logs).filter(l => l.dirty).map(({dirty, ...l}) => ({...l, route: Array.isArray(l.route) ? JSON.stringify(l.route) : l.route}));
+    const body = {logs: dirty}; if (active && active.dirty) body.active = {value: active.value, updated_at: active.updated_at};
+    const r = await fetch('/api/sync?since=' + since, {method:'POST', headers:{'content-type':'application/json','x-key':cfg.key}, body: JSON.stringify(body)});
+    if (r.status === 401){ setSync('bad', 'Fel nyckel'); syncing = false; return }
+    if (!r.ok) throw new Error('Servern svarade ' + r.status);
+    const d = await r.json();
+    dirty.forEach(x => { if (logs[x.id] && logs[x.id].updated_at === x.updated_at) delete logs[x.id].dirty });
+    if (active && active.dirty && body.active && active.updated_at === body.active.updated_at) delete active.dirty;
+    for (const row of d.logs){
+      const cur = logs[row.id];
+      if (cur && cur.dirty && cur.updated_at >= row.updated_at) continue;
+      if (row.deleted){ delete logs[row.id]; continue }
+      logs[row.id] = {...row};
+    }
+    if (d.active && (!active || (!active.dirty && d.active.updated_at > (active.updated_at || 0)))) active = {value: d.active.value, updated_at: d.active.updated_at};
+    since = Math.max(since, ...d.logs.map(x => x.updated_at), 0);
+    saveAll(); render(); setSync('ok', 'Synkad ' + hm(new Date())); lastErr = '';
+  } catch(e){ lastErr = e.message; setSync('bad', 'Synk misslyckades') }
+  syncing = false;
+}
+async function loadCfg(){ if (!cfg.key) return; try { const r = await fetch('/api/config', {headers:{'x-key':cfg.key}}); if (r.ok){ const d = await r.json(); cfg.mapbox = d.mapboxToken || ''; store.set('cfg', cfg) } } catch(e){} }
+
+/* ---------- timer ---------- */
+let tick = null;
+function render(){
+  const a = active && active.value && active.value.start_ts ? active.value : null;
+  const b = $('#big'); b.textContent = a ? 'Stopp' : 'Start'; b.classList.toggle('stop', !!a);
+  if (a){
+    const st = new Date(a.start_ts);
+    $('#info').innerHTML = `<b>${TT[a.type]}</b> · startade ${hm(st)}${ymd(st) !== ymd(new Date()) ? ' (' + ymd(st) + ')' : ''}<div class="clock" id="clk">${clock(Date.now() - st)}</div><div class="small">${esc(a.start_addr || a.gps_msg || '')}</div>`;
+    clearInterval(tick); tick = setInterval(() => { const c = $('#clk'); if (c) c.textContent = clock(Date.now() - new Date(a.start_ts)) }, 1000);
+  } else { clearInterval(tick); $('#info').textContent = 'Tryck Start och välj Resa, Arbete eller Annat.' }
+  const list = Object.values(logs).filter(l => !l.deleted).sort((x,y) => y.start_ts.localeCompare(x.start_ts));
+  $('#logs').innerHTML = list.length ? list.slice(0, 200).map(l => { const s = new Date(l.start_ts), e = l.end_ts ? new Date(l.end_ts) : null;
+    return `<button class="log" data-id="${esc(l.id)}"><div class="top"><span class="tag t-${esc(l.type)}">${TT[l.type] || esc(l.type)}</span><b>${ymd(s)}</b><span class="mut">${hm(s)}–${e ? hm(e) : ''} · ${e ? dur(e - s) : ''}</span>${l.route_km != null ? `<span class="mut">· ${l.route_km} km</span>` : ''}${l.order_no ? `<span class="mut">· order ${esc(l.order_no)}</span>` : ''}${l.dirty ? '<span class="mut small">· ej synkad</span>' : ''}</div>
+      <div class="addr">${esc(l.start_addr || '–')}${l.type === 'resa' || l.end_addr ? ' → ' + esc(l.end_addr || '–') : ''}</div></button>` }).join('') : '<div class="empty">Inga loggar än.</div>';
+}
+function setActive(v){ active = {value: v, updated_at: Date.now(), dirty: 1}; saveAll(); render(); queueSync() }
+
+function sheet(html){ const m = document.createElement('div'); m.className = 'sheet'; m.innerHTML = `<div role="dialog">${html}</div>`; document.body.appendChild(m);
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) m.remove() });
+  return m }
+
+$('#big').addEventListener('click', () => {
+  if (active && active.value && active.value.start_ts) return stop();
+  const m = sheet(`<header><h1 style="font:400 22px 'Hedvig Letters Serif',serif;margin:0;flex:1">Vad gör du?</h1><button class="ibtn" data-close aria-label="Stäng">✕</button></header>
+    <div class="choice">${Object.entries(TT).map(([k,n]) => `<button data-t="${k}"><span class="sw t-${k}"></span>${n}</button>`).join('')}</div>`);
+  m.addEventListener('click', async e => { const b = e.target.closest('[data-t]'); if (!b) return; m.remove();
+    const v = {id: uid(), type: b.dataset.t, start_ts: new Date().toISOString(), gps_msg: 'Hämtar position …'}; setActive(v);
+    const p = await gps(); if (!active || !active.value || active.value.id !== v.id) return;
+    if (p.err){ v.gps_msg = p.err } else { v.start_lat = p.lat; v.start_lng = p.lng; v.gps_msg = ''; v.start_addr = await reverse(p.lat, p.lng) || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` }
+    setActive(v) });
+});
+async function stop(){
+  const a = active.value; setActive(null);
+  const l = {id: a.id, type: a.type, start_ts: a.start_ts, end_ts: new Date().toISOString(), start_lat: a.start_lat ?? null, start_lng: a.start_lng ?? null, start_addr: a.start_addr || null};
+  touch(l); toast('Hämtar position …');
+  const p = await gps();
+  if (p.err){ toast(p.err); return }
+  l.end_lat = p.lat; l.end_lng = p.lng; l.end_addr = await reverse(p.lat, p.lng) || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+  if (l.start_lat == null){ l.start_lat = p.lat; l.start_lng = p.lng; if (!l.start_addr) l.start_addr = l.end_addr }
+  touch(l); if (l.type === 'resa') await route(l);
+}
+
+/* ---------- logg-detalj ---------- */
+$('#logs').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) detail(logs[b.dataset.id]) });
+function detail(l){
+  if (!l) return; const s = new Date(l.start_ts), e = l.end_ts ? new Date(l.end_ts) : null, mu = mapUrl(l), g = gmaps(l);
+  const m = sheet(`<header><h1 style="font:400 22px 'Hedvig Letters Serif',serif;margin:0;flex:1">${TT[l.type]} ${hm(s)}–${e ? hm(e) : ''}</h1><button class="ibtn" data-close aria-label="Stäng">✕</button></header>
+    ${mu ? `<img class="map" src="${esc(mu)}" alt="Karta över rutten">` : ''}
+    <div class="kv"><span>Datum</span><span>${ymd(s)}</span><span>Längd</span><span>${e ? dur(e - s) : ''}</span>${l.route_km != null ? `<span>Sträcka</span><span>${l.route_km} km</span>` : ''}${l.route_min != null ? `<span>Körtid</span><span>${l.route_min} min</span>` : ''}${l.order_no ? `<span>Order</span><span>${esc(l.order_no)}</span>` : ''}</div>
+    ${g ? `<div class="row"><a class="btn pri" href="${esc(g)}" target="_blank" rel="noopener">Rutt i Google Maps</a></div>` : ''}
+    ${['start','end'].map(k => `<label class="f"><span>${k === 'start' ? 'Startadress' : 'Stoppadress'}</span><input class="i" data-a="${k}" value="${esc(l[k + '_addr'] || '')}" autocomplete="off" placeholder="Sök adress"></label><div class="sug" id="sug-${k}"></div>`).join('')}
+    <label class="f"><span>Notering</span><input class="i" id="note" value="${esc(l.note || '')}"></label>
+    <div class="row"><button class="btn pri" id="save">Spara</button><button class="btn danger" id="del">Ta bort</button></div>`);
+  let t = null, res = {};
+  m.addEventListener('input', ev => { const inp = ev.target.closest('[data-a]'); if (!inp) return; const k = inp.dataset.a, q = inp.value.trim(), box = m.querySelector('#sug-' + k);
+    clearTimeout(t); if (q.length < 3 || !cfg.mapbox){ box.innerHTML = ''; return }
+    t = setTimeout(async () => { try { res[k] = await forward(q, l.start_lat != null ? {lat:l.start_lat, lng:l.start_lng} : null);
+      box.innerHTML = res[k].map((x,i) => `<button data-pick="${k}" data-i="${i}">${esc(x.addr)}</button>`).join('') } catch(err){ box.innerHTML = '' } }, 350) });
+  m.addEventListener('click', async ev => {
+    const p = ev.target.closest('[data-pick]');
+    if (p){ const k = p.dataset.pick, x = res[k][+p.dataset.i]; l[k + '_addr'] = x.addr; l[k + '_lat'] = x.lat; l[k + '_lng'] = x.lng; l.route = null; l.route_km = null; l.route_min = null;
+      touch(l); m.remove(); if (l.type === 'resa') await route(l); detail(logs[l.id]); return }
+    if (ev.target.id === 'save'){ m.querySelectorAll('[data-a]').forEach(i => { l[i.dataset.a + '_addr'] = i.value.trim() || null }); l.note = m.querySelector('#note').value.trim() || null; touch(l); m.remove(); toast('Sparat.') }
+    if (ev.target.id === 'del'){ if (l.order_no && !confirmDel(l)) return; l.deleted = 1; touch(l); m.remove(); toast('Loggen är borttagen.') }
+  });
+}
+function confirmDel(l){ return window.confirm(`Loggen ligger i order ${l.order_no}. Raden i ordern ligger kvar och tas bort i Order & Offert. Ta bort loggen?`) }
+
+/* ---------- inställningar ---------- */
+$('#setbtn').addEventListener('click', () => {
+  const m = sheet(`<header><h1 style="font:400 22px 'Hedvig Letters Serif',serif;margin:0;flex:1">Inställningar</h1><button class="ibtn" data-close aria-label="Stäng">✕</button></header>
+    <label class="f"><span>Nyckel (APP_KEY)</span><input class="i" id="key" type="password" value="${esc(cfg.key)}" autocomplete="off"></label>
+    <div class="row"><button class="btn pri" id="savekey">Spara och synka</button><button class="btn" id="now">Synka nu</button></div>
+    <p class="small mut">Mapbox: ${cfg.mapbox ? 'klar' : 'saknas (kommer från servern när nyckeln stämmer)'}${lastErr ? '<br>Senaste fel: ' + esc(lastErr) : ''}</p>
+    <p class="small mut">Lägg appen på hemskärmen: i Chrome, meny ⋮ → Lägg till på startskärmen. I Safari, dela → Lägg till på hemskärmen.</p>`);
+  m.querySelector('#savekey').onclick = async () => { cfg.key = m.querySelector('#key').value.trim(); store.set('cfg', cfg); await loadCfg(); since = 0; await sync(); m.remove() };
+  m.querySelector('#now').onclick = () => { sync(); m.remove() };
+});
+
+addEventListener('online', queueSync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync() });
+setInterval(() => { if (!document.hidden) sync() }, 30000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+render(); loadCfg().then(sync);
+if (!cfg.key) setTimeout(() => $('#setbtn').click(), 400);
+}
+</script>
+</body>
+</html>
