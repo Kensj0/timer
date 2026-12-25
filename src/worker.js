@@ -40,10 +40,30 @@ async function pull(env, since) {
   return { logs: results, active: active ? { value: active.v ? JSON.parse(active.v) : null, updated_at: active.updated_at } : null, now: Date.now() };
 }
 
+// Appens filer: från [assets] om de är uppladdade med wrangler, annars direkt från GitHub-repot.
+const REPO = 'https://raw.githubusercontent.com/Kensj0/timer/main/public';
+const TYPES = { html: 'text/html; charset=utf-8', js: 'application/javascript; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml', json: 'application/json' };
+async function staticFile(req, env, ctx) {
+  if (env.ASSETS) return env.ASSETS.fetch(req);
+  const url = new URL(req.url);
+  let path = url.pathname === '/' ? '/index.html' : url.pathname;
+  if (!/^\/[\w.-]+$/.test(path)) path = '/index.html';
+  const cache = caches.default, key = new Request(url.origin + path);
+  let res = await cache.match(key);
+  if (!res) {
+    const r = await fetch(REPO + path);
+    if (!r.ok) return new Response('Hittades inte', { status: 404 });
+    const ext = path.split('.').pop();
+    res = new Response(r.body, { headers: { 'content-type': TYPES[ext] || 'application/octet-stream', 'cache-control': 'public, max-age=300' } });
+    ctx.waitUntil(cache.put(key, res.clone()));
+  }
+  return res;
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith('/api/')) return staticFile(req, env, ctx);
     if (!env.APP_KEY || !safeEqual(req.headers.get('x-key') || '', env.APP_KEY)) return json({ error: 'Fel nyckel' }, 401);
 
     try {
